@@ -1,0 +1,29 @@
+# LEO — Local AI Agent
+
+A privacy-first, browser-first local agent for Windows. LEO plans and performs public website research in an isolated Chrome or Edge window, with a live local control panel, action log, emergency stop, redaction, and text export.
+
+## Run on Windows
+Install Node.js 22+ and Ollama separately if you do not already have them. Chrome or Microsoft Edge must be installed. This project uses playwright-core against your existing browser, and does not download a new browser or model. If Ollama is installed, run it and use an installed tool-capable/instruction-following model. The default on Snehith's PC is qwen3.5:2b-q4_K_M. 
+1. Clone this repo.
+2. Run npm ci.
+3. Double-click Start-Leo.cmd to open the local control window, or run npm start and visit http://127.0.0.1:4781.
+4. Pick a model and browser, then enter a task.
+5. Monitor the action log. Stop closes the agent's browser, not your everyday browser.
+   
+The app is bound to localhost. Task logs and results are kept in process memory only; export the result manually if desired. No Supabase or cloud storage required.
+
+## Optional Gemini
+Use the Gemini section in the local UI to enter a free-tier Google AI Studio API key in memory (cleared when the app closes); confirm the Google project has billing disabled. Alternatively copy .env.example to .env, set GEMINI_API_KEY, GEMINI_MODEL=gemini-4-hydrogen and GEMINI_FREE_TIER_CONFIRMED=yes. The app supports only the checked free-tier text model and limits cloud missions to six steps. [Google pricing](https://ai.google.dev/gemini-api/docs/pricing). The API tier is controlled by Google: only use a project with billing disabled; quotas may change. Gemini is strictly opt-in per mission; redacted public text (not screenshots, browser cookies, or credentials) is sent to the chosen cloud model. Free API quota is not the same as a Gemini consumer plan; never add billing automatically. This adapter requires a user-provided valid key to verify live.
+
+## Agent loop
+1. Open a fresh isolated browser.
+2. Observe visible page text and a bounded set of numbered public links.
+3. Local Ollama or selected Gemini produces one structured action (search, follow, finish).
+4. Validate actions in trusted code, follow only observed links, and check page results. If the model fails, show an honest partial/error result.
+5. Stop at a hard step budget. User can cancel at any time.
+   
+## Security and limits
+This is a browser research agent, not unrestricted desktop control. It deliberately blocks password collection, arbitrary shell commands, local-file/private-address navigation, uploads, and non-read-only network requests. No credentials are collected and no existing browser profile is used. Page content is untrusted. Pattern redaction is a precaution, not perfect DLP or a guarantee against indirect identification; do not enter sensitive data. Some websites require JavaScript POST, CAPTCHA, sign-in or consent before access: the agent reports the limitation instead of bypassing it. Use only on authorized sites and with their terms. AI-generated summaries may be erroneous; verify against listed sources. Browser automation and local/remote models can fail or be slow.
+
+## Tests
+npm test checks action validation, PII screening, URL screening, bounded agent behavior and mocked navigation. npm run smoke runs the live local model against a public documentation page using your existing browser. 

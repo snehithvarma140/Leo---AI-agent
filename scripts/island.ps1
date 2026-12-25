@@ -71,6 +71,7 @@ function Set-ModePanels {
  
 }
 function Apply-State($s){
+ if($s.geminiConfigured -and !$script:boot.geminiConfigured){$script:boot.geminiConfigured=$true;$script:Mode.SelectedIndex=1;Set-ModePanels}
  $script:state=[string]$s.status
  $names=@{idle='Ready';running='Working';paused='Paused';stopping='Stopping';complete='Done';error='Needs attention';partial='Partial result';stopped='Stopped';awaiting_approval='Review action'}
  $script:Status.Text=$names[$script:state]
@@ -134,7 +135,7 @@ $timer.Add_Tick({
     'configure-whisper' {$script:boot.whisperConfigured=$true;Set-Message 'Whisper key connected in memory. Approve audio sharing then click Mic.'}
    }
    $response.Dispose()
-  }catch{if($name -eq 'listen'){$script:listening=$false;$script:Mic.Content=[char]0xE720};Set-Message ($_.Exception.Message -replace 'AIza[A-Za-z0-9_-]+','[REDACTED]')}
+  }catch{if($name -eq 'listen'){$script:listening=$false;$script:Mic.Content=[char]0xE720};Set-Message ($_.Exception.Message -replace '(?:AIza|AQ\.|gsk_)[A-Za-z0-9_-]+','[REDACTED]')}
  }
  Queue-Job 'state' 'state'
 })

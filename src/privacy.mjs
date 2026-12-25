@@ -3,7 +3,7 @@ const patterns=[
  ['phone',/(?<!\w)(?:\+91[\s-]?)?[6-9]\d{9}(?!\w)/g],
  ['id',/(?<!\d)\d{4}[\s-]\d{4}[\s-]\d{4}(?!\d)/g],
  ['card',/(?<!\d)(?:\d[ -]?){13,19}(?!\d)/g],
- ['token',/\b(?:sk-[A-Za-z0-9_-]{12,}|sb_secret_[A-Za-z0-9_-]+|AIza[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9_]{20,})\b/g],
+ ['token',/\b(?:sk-[A-Za-z0-9_-]{12,}|sb_secret_[A-Za-z0-9_-]+|AIza[A-Za-z0-9_-]{20,}|AQ\.[A-Za-z0-9_-]{20,}|gsk_[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9_]{20,})\b/g],
  ['credential',/\b(?:password|passcode|api[ _-]?key|secret|token)\s*[:=]\s*[^\s,;]{4,}/gi]
 ];
 export function redact(input){let text=String(input??'');const counts={};for(const [kind,re] of patterns){text=text.replace(re,()=>{counts[kind]=(counts[kind]||0)+1;return '[REDACTED_'+kind.toUpperCase()+']'})}return {text,counts,total:Object.values(counts).reduce((a,b)=>a+b,0)}}

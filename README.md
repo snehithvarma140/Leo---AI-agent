@@ -1,6 +1,6 @@
 # LEO — Local AI Agent
 
-A privacy-first, browser-first local agent for Windows. LEO plans and performs public website research in an isolated Chrome or Edge window, with a live local control panel, action log, emergency stop, redaction, and text export.
+A privacy-first, browser-first local agent for Windows. LEO plans and performs public website research in an isolated Chrome or Edge window, with a compact local command panel, microphone, Pause/Resume, Stop, collapsible settings and activity log. Pause holds at the next safe browser action boundary; an already running request may finish. Stop cancels the active mission or listening session.
 
 ## Run on Windows
 Install Node.js 22+ and Ollama separately if you do not already have them. Chrome or Microsoft Edge must be installed. This project uses playwright-core against your existing browser, and does not download a new browser or model. If Ollama is installed, run it and use an installed tool-capable/instruction-following model. The default on Snehith's PC is qwen3.5:2b-q4_K_M. 
@@ -30,3 +30,5 @@ npm test checks action validation, PII screening, URL screening, bounded agent b
 
 ## Windows desktop and voice
 Press Listen to record a single short voice command through the installed offline Windows System.Speech dictation engine; microphone access must be available and the recognized language must be supported. Review the transcription, then press Run. Voice is not sent to a cloud speech service. Desktop mode can launch Notepad, Calculator or File Explorer, list/search file names in a user-scoped folder, read supported small text/code files, and create a new .txt/.md note on explicit per-task approval. No overwrite, deletion, arbitrary shell, drive-wide scan or credential-file access. Desktop tasks do not send file data to Gemini. General arbitrary desktop app automation remains a future extension.
+
+The compact panel appears at the top of its app window. On Windows, Start-Leo.cmd requests a 680×420 Edge app window positioned at the top center of the primary monitor (actual positioning depends on Edge). The optional scripts/create-shortcut.ps1 generates the Leo icon and desktop shortcut.

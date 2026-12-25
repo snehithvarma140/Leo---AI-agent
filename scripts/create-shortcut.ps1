@@ -6,14 +6,14 @@ Add-Type -AssemblyName System.Drawing
 $bmp=New-Object Drawing.Bitmap 64,64
 $g=[Drawing.Graphics]::FromImage($bmp)
 $g.SmoothingMode=[Drawing.Drawing2D.SmoothingMode]::AntiAlias
-$g.Clear([Drawing.Color]::FromArgb(35,51,47))
-$pen=New-Object Drawing.Pen ([Drawing.Color]::FromArgb(137,203,179)),2.5
-$letter=New-Object Drawing.Pen ([Drawing.Color]::FromArgb(240,245,241)),5.5
+$g.Clear([Drawing.Color]::FromArgb(30,30,30))
+$pen=New-Object Drawing.Pen ([Drawing.Color]::FromArgb(190,190,190)),2.5
+$letter=New-Object Drawing.Pen ([Drawing.Color]::FromArgb(255,255,255)),5.5
 $letter.StartCap=[Drawing.Drawing2D.LineCap]::Round
 $letter.EndCap=[Drawing.Drawing2D.LineCap]::Round
 $g.DrawEllipse($pen,13,13,38,38)
 $g.DrawLines($letter,[Drawing.Point[]]@([Drawing.Point]::new(25,19),[Drawing.Point]::new(25,44),[Drawing.Point]::new(42,44)))
-$brush=New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(137,203,179))
+$brush=New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(190,190,190))
 $g.FillEllipse($brush,42,14,8,8)
 $icon=[Drawing.Icon]::FromHandle($bmp.GetHicon())
 $iconPath=Join-Path $root 'leo.ico'

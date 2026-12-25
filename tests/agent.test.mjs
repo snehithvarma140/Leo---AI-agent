@@ -1,0 +1,12 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {redact,assertNoSensitive,publicUrl} from '../src/privacy.mjs';
+import {parseDecision} from '../src/model.mjs';
+import {Agent,firstUrl} from '../src/agent.mjs';
+test('private emails, phone and tokens are masked',()=>{const r=redact('test@example.com +91 9876543210 password: alpha123');assert.equal(r.total,3);assert.ok(!r.text.includes('alpha123'));assert.throws(()=>assertNoSensitive('test@example.com'))});
+test('only ordinary public destinations, no private or credentials',()=>{for(const s of ['file:///C:/secret','http://127.0.0.1/','http://localhost','http://x.local','http://[::1]/','https://u:p@example.com','http://192.168.0.1','https://example.com:4321','https://example.com/?email=a%40example.com'])assert.throws(()=>publicUrl(s));assert.equal(publicUrl('https://example.com'),'https://example.com/')})
+test('strict planner actions',()=>{assert.deepEqual(parseDecision('{"action":"follow","value":"2","reason":"official"}'),{action:'follow',value:'2',reason:'official'});assert.throws(()=>parseDecision('{"action":"shell","value":"calc","reason":"x"}'))});
+test('find initial user URL',()=>assert.equal(firstUrl('Read https://example.com.'),'https://example.com'));
+test('agent observes before completion and can follow links',async()=>{const seen=[];const b={start:async()=>{},navigate:async(u)=>{seen.push(u);return {url:u,title:'One',text:'First',links:[{id:1,label:'Next',url:'https://example.org'}]}},follow:async id=>{seen.push(id);return {url:'https://example.org',title:'Two',text:'Evidence',links:[]}},close:async()=>{}};let i=0;const a=new Agent({browserFactory:()=>b,model:async()=>i++===0?{action:'follow',value:'1',reason:'link'}:{action:'finish',value:'Evidence.',reason:'done'}});const result=await a.run({task:'Read https://example.com'});assert.equal(result.status,'complete');assert.deepEqual(seen,['https://example.com/','1']);assert.equal(result.result,'Evidence.');});
+test('never sends private task or Gemini task without consent',async()=>{const a=new Agent({browserFactory:()=>{throw Error('Unexpected browser')}});await assert.rejects(a.run({task:'Search test@example.com'}));await assert.rejects(a.run({task:'Research publicly',provider:'gemini'}))});
+test('cannot claim completion before observing a page',async()=>{const a=new Agent({browserFactory:()=>({start:async()=>{},close:async()=>{}}),model:async()=>({action:'finish',value:'Guess',reason:'guess'})});const r=await a.run({task:'research public facts'});assert.equal(r.status,'error')});

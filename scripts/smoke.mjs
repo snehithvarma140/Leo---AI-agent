@@ -1,0 +1,2 @@
+import {Agent} from '../src/agent.mjs';
+const agent=new Agent();try{const state=await agent.run({task:'Open https://www.iana.org/domains/reserved and explain its purpose in one sentence using the observed text.',provider:'ollama',model:process.env.OLLAMA_MODEL||'qwen3.5:2b-q4_K_M',headless:true,maxSteps:3});console.log(JSON.stringify(state,null,2));if(state.status!=='complete')process.exitCode=1}finally{await agent.stop()}

@@ -20,7 +20,7 @@ export const isActionRequest=t=>/^\s*(?:(?:hey leo|leo|please|can you|could you|
 
 export function warmZehen(){if(inventory&&Date.now()-inventoryAt<300000)return Promise.resolve();if(!inventoryPromise)inventoryPromise=zehenCall({op:'apps'}).catch(()=>{}).finally(()=>{inventoryPromise=null});return inventoryPromise}
 export function assertPlanCoverage(task,plan){
- const text=String(task).trim();const verbs='open|launch|start|visit|search|find|click|tap|select|type|write|draw|scroll|zoom|switch|create|make|read';
+ const text=String(task).trim();const verbs='open|launch|start|visit|search|find|click|tap|select|type|write|draw|scroll|zoom|switch|create|make|read|calculate|check|summarize|explain|fill|enter|compare|add|edit|update|save|export|convert';
  const follow=[...text.matchAll(new RegExp('(?:\\band(?: then)?\\s+|\\bthen\\s+)(?=('+verbs+')\\b)','gi'))].map(x=>x[1].toLowerCase());
  const actionable=plan.actions.filter(x=>!('wait' in x));
  if(follow.length&&actionable.length<follow.length+1)throw Error('The planner omitted part of your multi-step task. No partial plan was executed. Try specifying the missing action.');

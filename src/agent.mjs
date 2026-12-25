@@ -3,7 +3,8 @@ import {classifyLookup,publicLookup} from './knowledge.mjs';
 import {desktopCommand} from './desktop.mjs';
 import {randomUUID} from 'node:crypto';
 import {uiControl,publicControls,resolveControl} from './ui-desktop.mjs';
-import {decide,converse,planDesktop,planGeneralTask} from './model.mjs';
+import {decide,converse,planDesktop,planGeneralTask,decideRuntime} from './model.mjs';
+import {ZehenRuntime,runtimeReady} from './runtime.mjs';
 import {zehenCall,validatePlan,appMatch,uniqueTarget,isActionRequest,assertPlanCoverage} from './zehen.mjs';
 import {WhiteboardSession,whiteboardIntent,drawingFor} from './whiteboard.mjs';
 import {redact,assertNoSensitive,publicUrl} from './privacy.mjs';
@@ -20,7 +21,7 @@ export function classifyTask(raw){const task=String(raw).trim().replace(/^(?:hey
  return {kind:'chat',task}
 }
 export class Agent{
- constructor({browserFactory=(p)=>new BrowserSession(p),model=decide,chat=converse,desktopPlanner=planDesktop,ui=uiControl,zehen=zehenCall,generalPlanner=planGeneralTask,whiteboardFactory=(p)=>new WhiteboardSession(p)}={}){this.browserFactory=browserFactory;this.model=model;this.chat=chat;this.desktopPlanner=desktopPlanner;this.ui=ui;this.zehen=zehen;this.generalPlanner=generalPlanner;this.whiteboardFactory=whiteboardFactory;this.state={status:'idle',events:[],result:''};this.pauseRequested=false;this.resumeWaiter=null}
+ constructor({browserFactory=(p)=>new BrowserSession(p),model=decide,chat=converse,desktopPlanner=planDesktop,ui=uiControl,zehen=zehenCall,generalPlanner=planGeneralTask,whiteboardFactory=(p)=>new WhiteboardSession(p),runtimeFactory=(signal)=>new ZehenRuntime(signal),runtimePlanner=decideRuntime}={}){this.browserFactory=browserFactory;this.model=model;this.chat=chat;this.desktopPlanner=desktopPlanner;this.ui=ui;this.zehen=zehen;this.generalPlanner=generalPlanner;this.whiteboardFactory=whiteboardFactory;this.runtimeFactory=runtimeFactory;this.runtimePlanner=runtimePlanner;this.state={status:'idle',events:[],result:''};this.pauseRequested=false;this.resumeWaiter=null}
  pause(){if(this.state.status!=='running'||this.state.provider==='desktop')return false;this.pauseRequested=true;this.state.status='paused';this.event('pause','Paused at the next safe action boundary.');return true}
  resume(){if(!this.pauseRequested)return false;this.pauseRequested=false;this.state.status='running';this.resumeWaiter?.();this.resumeWaiter=null;this.event('resume','Resumed mission.');return true}
  async checkpoint(signal){if(signal.aborted)throw Error('Stopped');if(this.pauseRequested)await new Promise(resolve=>{this.resumeWaiter=resolve;signal.addEventListener('abort',resolve,{once:true})});if(signal.aborted)throw Error('Stopped')}
@@ -64,7 +65,7 @@ export class Agent{
    this.state.status='complete';this.state.result=out+' Finished in '+((Date.now()-began)/1000).toFixed(1)+'s.';this.event('complete',this.state.result);return this.state
   }catch(e){this.state.status=signal.aborted?'stopped':'error';this.state.result=signal.aborted?'Stopped. You can continue editing the whiteboard.':redact(e.message).text;this.event('warning',this.state.result);return this.state}
  }
- async runZehen({task,provider='ollama',model='qwen3.5:2b-q4_K_M',browser='chrome',targetWindow='',cloudConsent=false,listApps=false,continueBrowser=false}){
+ async runZehen({task,provider='ollama',model='qwen3.5:2b-q4_K_M',browser='chrome',targetWindow='',cloudConsent=false,windowConsent=false,listApps=false,continueBrowser=false}){
   if(['running','paused','stopping','awaiting_approval'].includes(this.state.status))throw Error('A task is already running.');
   assertNoSensitive(task);if(task.length>2000)throw Error('Task too long.');if(provider==='desktop')provider='ollama';
   this.pauseRequested=false;this.controller=new AbortController();const signal=this.controller.signal;
@@ -80,9 +81,9 @@ export class Agent{
    if(raw.blocked)throw Error(raw.blocked);
    let plan=raw.plan;
    // Unknown action requests get a constrained plan rather than a conversational refusal.
-   if(!plan){this.event('thinking','Planning a supported desktop/browser workflow.');plan=await this.generalPlanner({task,provider,model,signal,cloudConsent})}
+   if(!plan){if(runtimeReady())return await this.runObservedRuntime({task,provider,model,signal,cloudConsent,windowConsent,targetWindow});this.event('thinking','Planning a supported desktop/browser workflow.');plan=await this.generalPlanner({task,provider,model,signal,cloudConsent})}
    const apps=raw.apps||((await this.zehen({op:'apps'},signal)).apps);
-   plan=validatePlan(plan);assertPlanCoverage(task,plan);if(!plan.actions.length){this.state.result=plan.summary;this.state.status='complete';return this.state}
+   try{plan=validatePlan(plan);assertPlanCoverage(task,plan)}catch(e){if(runtimeReady()&&!/sensitive|protected|private|unsafe|irreversible|send|submit|delete|remove|powershell|shell|install|execute|payment|upload|close|quit|credential|password/i.test(e.message)){this.event('thinking','Using adaptive ZEHEN runtime instead of an incomplete shortcut plan.');return await this.runObservedRuntime({task,provider,model,signal,cloudConsent,windowConsent,targetWindow})}throw e}if(!plan.actions.length){this.state.result=plan.summary;this.state.status='complete';return this.state}
    // Validate all app names and other actions before executing the first step.
    const actions=plan.actions.map(step=>{if(step.open_app)return {open_app:appMatch(apps,step.open_app)};return step});
    this.event('plan',actions.map(x=>Object.entries(x).map(([k,v])=>k+': '+v).join('')).join(' → '));
@@ -102,6 +103,39 @@ export class Agent{
    this.state.status='complete';this.state.result=completed.join('\n')||'Plan completed.';
    this.event('complete','Verified tool responses, not just instructions.');return this.state;
   }catch(e){this.state.status=signal.aborted?'stopped':completed.length?'partial':'error';this.state.result=(completed.length?completed.join('\n')+'\n\n':'')+(signal.aborted?'Stopped.':redact(e.message).text);this.event('warning',this.state.result);return this.state}
+ }
+
+ async runObservedRuntime({task,provider,model,signal,cloudConsent,windowConsent,targetWindow=''}){
+  this.state.provider='zehen-runtime';const runtime=this.runtimeFactory(signal);let observation={},history=[],actions=[],controls=null,lastWindow=null;
+  const actual=new Set(['open_app','open_url','search_web','focus_window','click','click_series','type','scroll','zoom','create_file']);
+  const observed=new Set(['inspect','read_screen','context']);
+  const relevant=String(task).match(/\b(?:and(?: then)?|then)\s+(?:open|click|type|draw|calculate|check|create|find|search|read|fill|add|write|scroll|save|edit)\b/gi)||[];
+  try{
+   this.event('start','Original ZEHEN desktop runtime: observe, decide, act, and re-check each step.');
+   const hello=await runtime.start();this.event('engine','Connected ZEHEN '+hello.version);observation=await runtime.request({op:'context'});
+   if(targetWindow){await runtime.request({op:'focus_window',value:targetWindow});observation=await runtime.request({op:'inspect'});controls=observation.controls;lastWindow=observation.window}
+   const attempted=new Map();
+   for(let i=0;i<12;i++){await this.checkpoint(signal);this.event('thinking','Choosing next action '+(i+1)+' from live tool observations.');
+    const d=await this.runtimePlanner({task,provider,model,signal,observation,history,cloudConsent,windowConsent});await this.checkpoint(signal);
+    if(d.tool==='ask_user'){this.state.status='partial';this.state.result=actions.join('\n')+(actions.length?'\n\n':'')+redact(d.value||d.reason).text;return this.state}
+    if(d.tool==='finish'){
+     if(!actions.length||actions.length<relevant.length+1){this.state.status='partial';this.state.result=(actions.join('\n')||'No desktop action performed.')+'\\nThe model stopped before verifying all requested steps.';return this.state}
+     if(!history.some(h=>h.tool==='inspect'||h.tool==='read_screen'||h.verifiedControls)&&relevant.length){this.state.status='partial';this.state.result=actions.join('\n')+'\\nThe model did not verify the result on the screen.';return this.state}
+     this.state.status='complete';this.state.result=redact(d.value).text+'\\n\\nExecuted tool actions:\\n'+actions.join('\n');this.event('complete','Adaptive task finished.');return this.state}
+    if(!actual.has(d.tool)&&!observed.has(d.tool))throw Error('Unsupported runtime tool.');
+    if(d.tool==='open_url')publicUrl(d.value);if(['search_web','type','create_file'].includes(d.tool))assertNoSensitive(d.value);
+    const key=d.tool+':'+d.value;attempted.set(key,(attempted.get(key)||0)+1);if(attempted.get(key)>2)throw Error('Repeated action without progress. Stopped rather than looping.');
+    const req={op:d.tool,value:d.value,detail:d.detail};
+    if(d.tool==='click'){const row=controls?.find(x=>String(x.id)===d.value);if(!row)throw Error('The model has no current observation for that control.');if(/^(?:ok|yes|confirm|continue|apply|save|replace|overwrite|authorize|unlock|dismiss)$/i.test(row.name)){if(!await this.waitApproval({window:lastWindow||'Selected window',name:row.name,role:row.kind,action:'click',value:''},signal))throw Error('Click skipped.')}req.approved=true}
+    if(d.tool==='click_series'){const ids=d.value.split(',').map(x=>x.trim());if(ids.length>6||ids.length<1||ids.some(x=>!controls?.some(c=>String(c.id)===x)))throw Error('Choose up to six actual visible control IDs.');const rows=ids.map(x=>controls.find(c=>String(c.id)===x));if(rows.some(c=>/^(?:ok|yes|confirm|continue|apply|save|replace|overwrite|authorize|unlock|dismiss)$/i.test(c.name)))throw Error('Confirm this action individually.');req.value=ids.join(',');req.approved=true}
+    if(d.tool==='type'){if(!lastWindow)throw Error('Observe the exact selected window first.');if(!await this.waitApproval({window:lastWindow,name:'Focused text field',role:'Edit',action:'type',value:d.value},signal))throw Error('Typing skipped.');req.approved=true}
+    await this.checkpoint(signal);try{observation=await runtime.request(req)}catch(e){history.push({tool:d.tool,error:redact(e.message).text});observation={error:redact(e.message).text,previous:observation};this.event('warning',e.message);continue}
+    if(observation.window)lastWindow=observation.window;controls=observation.controls||null;if(observation.partial){this.event('warning','Control sequence changed after partial execution. Observe again.');}
+    if(actual.has(d.tool)){const result=observation.action||d.tool;actions.push(redact(result).text);this.event('action',result)}else this.event('observe','Observed current '+(observation.window||'desktop')+' state.');
+    history.push({tool:d.tool,verifiedControls:Boolean(observation.controls?.length),value:redact(d.value||'').text,result:redact(JSON.stringify(observation)).text.slice(0,1600)})
+   }
+   this.state.status='partial';this.state.result=actions.join('\n')+'\\nStep budget reached without a verified finish.';return this.state
+  }catch(e){this.state.status=signal.aborted?'stopped':actions.length?'partial':'error';this.state.result=(actions.length?actions.join('\n')+'\n':'')+(signal.aborted?'Stopped.':redact(e.message).text);this.event('warning',this.state.result);return this.state}finally{runtime.close()}
  }
  async waitApproval(action,signal){const id=randomUUID();this.state.approval={id,title:action.window,name:action.name,role:action.role,action:action.action,value:action.value};this.state.status='awaiting_approval';this.event('approval','Approve or skip the exact action in the island.');return new Promise(resolve=>{let done=false;const finish=value=>{if(done)return;done=true;clearTimeout(timer);signal.removeEventListener('abort',onAbort);this.pendingApproval=null;delete this.state.approval;resolve(value)};const onAbort=()=>finish(false);const timer=setTimeout(()=>finish(false),120000);this.pendingApproval={id,finish};signal.addEventListener('abort',onAbort,{once:true});if(signal.aborted)finish(false)})}
  approve(id,allow){if(this.state.status!=='awaiting_approval'||!this.pendingApproval||id!==this.pendingApproval.id)return false;this.state.status='running';this.pendingApproval.finish(allow===true);return true}

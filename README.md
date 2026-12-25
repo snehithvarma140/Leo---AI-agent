@@ -19,7 +19,7 @@ Use the Gemini section in the local UI to enter a free-tier Google AI Studio API
 1. Open a fresh isolated browser.
 2. Observe visible page text and a bounded set of numbered public links.
 3. Local Ollama or selected Gemini produces one structured action (search, follow, finish).
-4. Validate actions in trusted code, follow only observed links, and check page results. If the model fails, show an honest partial/error result.
+4. Validate actions in trusted code, follow only observed links, and check page results. Direct-page summary requests stay on that page; repeated actions and verification pages stop rather than looping. If the model fails, show an honest partial/error result.
 5. Stop at a hard step budget. User can cancel at any time.
    
 ## Security and limits
@@ -27,3 +27,6 @@ This is a browser research agent, not unrestricted desktop control. It deliberat
 
 ## Tests
 npm test checks action validation, PII screening, URL screening, bounded agent behavior and mocked navigation. npm run smoke runs the live local model against a public documentation page using your existing browser. 
+
+## Windows desktop and voice
+Press Listen to record a single short voice command through the installed offline Windows System.Speech dictation engine; microphone access must be available and the recognized language must be supported. Review the transcription, then press Run. Voice is not sent to a cloud speech service. Desktop mode can launch Notepad, Calculator or File Explorer, list/search file names in a user-scoped folder, read supported small text/code files, and create a new .txt/.md note on explicit per-task approval. No overwrite, deletion, arbitrary shell, drive-wide scan or credential-file access. Desktop tasks do not send file data to Gemini. General arbitrary desktop app automation remains a future extension.

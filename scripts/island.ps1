@@ -75,6 +75,7 @@ function Apply-State($s){
  $names=@{idle='Ready';running='Working';paused='Paused';stopping='Stopping';complete='Done';error='Needs attention';partial='Partial result';stopped='Stopped';awaiting_approval='Review action'}
  $script:Status.Text=$names[$script:state]
  $busy=$script:state -in @('running','paused','stopping','awaiting_approval')
+ if($busy){$last=@($s.events)|Select-Object -Last 1;$script:ModeBadge.Text=if($script:state -eq 'paused'){'Paused'}elseif($script:state -eq 'awaiting_approval'){'Review'}elseif($last.type -eq 'drawing'){'Drawing'}elseif($last.type -eq 'thinking'){'Planning'}elseif($script:state -eq 'stopping'){'Stopping'}else{'Working'};if($last.text){$script:ModeBadge.ToolTip=[string]$last.text}}
  $script:Run.IsEnabled=(!$busy -and !$script:listening)
  $script:Mic.IsEnabled=(!$busy -and !$script:listening)
  $script:Pause.IsEnabled=($script:state -in @('running','paused') -and $s.provider -ne 'desktop')
@@ -91,11 +92,12 @@ function Auto-Desktop {
  if($script:Command.Text -match '^(list|show)\s+(files|folder contents)\b|^find files\b|^read file\b|^create note\b'){$script:Mode.SelectedIndex=2}elseif((Get-Mode) -eq 'desktop'){$script:Mode.SelectedIndex=if($script:boot.geminiConfigured){1}else{0}}
 }
 function Run-Command {
+ if($script:state -in @('running','paused','stopping','awaiting_approval') -or $script:jobs.ContainsKey('run')){return}
  if([string]::IsNullOrWhiteSpace($script:Command.Text)){Set-Message 'Type or speak a command.';return}
  if(!$script:WindowControl.IsChecked){Auto-Desktop};$mode=Get-Mode
  
  if(!$script:WindowControl.IsChecked -and $script:Command.Text -match '^(list|show)\s+(files|folder contents)\b|^find files\b|^read file\b|^create note\b' -and [string]::IsNullOrWhiteSpace($script:Folder.Text)){Set-Message 'Select an authorized folder for file tasks.';Expand-Island $true;return}
- $script:showResultOnChange=$true;$script:Message.Text='';$script:Run.IsEnabled=$false;$script:Stop.IsEnabled=$true
+ $script:showResultOnChange=$true;$script:ModeBadge.Text='Working';$script:Message.Text='';$script:Run.IsEnabled=$false;$script:Stop.IsEnabled=$true
  Queue-Job 'run' 'run' @{task=$script:Command.Text;provider=$mode;model=[string]$script:Models.SelectedItem;browser=[string]$script:Browser.SelectedItem.Tag;cloudConsent=[bool]$script:Consent.IsChecked;folder=$script:Folder.Text;allowFileWrites=[bool]$script:WriteApproval.IsChecked;windowControl=[bool]$script:WindowControl.IsChecked;targetWindow=$script:TargetWindow.Text;windowConsent=[bool]$script:WindowConsent.IsChecked}
 }
 $Mode.Add_SelectionChanged({Set-ModePanels})

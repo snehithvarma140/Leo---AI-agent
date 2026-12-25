@@ -6,6 +6,7 @@ import {listenOnce} from './desktop.mjs';
 import {listenCloud} from './speech-cloud.mjs';
 import {listenMoonshine,moonshineReady} from './voice-local.mjs';
 import {Agent} from './agent.mjs';
+import {warmZehen} from './zehen.mjs';
 import {listModels} from './model.mjs';
 const root=fileURLToPath(new URL('../public/',import.meta.url));const port=Number(process.env.LEO_PORT||4781);
 const token=randomBytes(32).toString('hex');const agent=new Agent();let voiceBusy=false;let voiceController=null;
@@ -33,7 +34,7 @@ async function serve(req,res){try{
  const allowed={'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/leo.svg':['leo.svg','image/svg+xml']};if(req.method!=='GET'||!allowed[path])return send(res,404,{error:'Not found'});
  const [file,type]=allowed[path];res.writeHead(200,{'Content-Type':type,...headers});res.end(await readFile(root+file));
  }catch(e){send(res,400,{error:e.message})}}
-http.createServer(serve).listen(port,'127.0.0.1',()=>console.log('LEO AI agent: http://127.0.0.1:'+port));
+http.createServer(serve).listen(port,'127.0.0.1',()=>{console.log('LEO AI agent: http://127.0.0.1:'+port);warmZehen()});
 process.on('SIGINT',async()=>{await agent.stop();process.exit(0)})
 
 

@@ -4,7 +4,8 @@ import {desktopCommand} from './desktop.mjs';
 import {randomUUID} from 'node:crypto';
 import {uiControl,publicControls,resolveControl} from './ui-desktop.mjs';
 import {decide,converse,planDesktop,planGeneralTask} from './model.mjs';
-import {zehenCall,validatePlan,appMatch,uniqueTarget,isActionRequest} from './zehen.mjs';
+import {zehenCall,validatePlan,appMatch,uniqueTarget,isActionRequest,assertPlanCoverage} from './zehen.mjs';
+import {WhiteboardSession,whiteboardIntent,drawingFor} from './whiteboard.mjs';
 import {redact,assertNoSensitive,publicUrl} from './privacy.mjs';
 export function firstUrl(task){const m=task.match(/https?:\/\/[^\s<>"']+/i);return m?m[0].replace(/[),.;]+$/,''):null}
 const knownSites={youtube:'https://www.youtube.com/',github:'https://github.com/',wikipedia:'https://en.wikipedia.org/',google:'https://www.google.com/',bing:'https://www.bing.com/',duckduckgo:'https://duckduckgo.com/',linkedin:'https://www.linkedin.com/',gmail:'https://mail.google.com/'};
@@ -19,7 +20,7 @@ export function classifyTask(raw){const task=String(raw).trim().replace(/^(?:hey
  return {kind:'chat',task}
 }
 export class Agent{
- constructor({browserFactory=(p)=>new BrowserSession(p),model=decide,chat=converse,desktopPlanner=planDesktop,ui=uiControl,zehen=zehenCall,generalPlanner=planGeneralTask}={}){this.browserFactory=browserFactory;this.model=model;this.chat=chat;this.desktopPlanner=desktopPlanner;this.ui=ui;this.zehen=zehen;this.generalPlanner=generalPlanner;this.state={status:'idle',events:[],result:''};this.pauseRequested=false;this.resumeWaiter=null}
+ constructor({browserFactory=(p)=>new BrowserSession(p),model=decide,chat=converse,desktopPlanner=planDesktop,ui=uiControl,zehen=zehenCall,generalPlanner=planGeneralTask,whiteboardFactory=(p)=>new WhiteboardSession(p)}={}){this.browserFactory=browserFactory;this.model=model;this.chat=chat;this.desktopPlanner=desktopPlanner;this.ui=ui;this.zehen=zehen;this.generalPlanner=generalPlanner;this.whiteboardFactory=whiteboardFactory;this.state={status:'idle',events:[],result:''};this.pauseRequested=false;this.resumeWaiter=null}
  pause(){if(this.state.status!=='running'||this.state.provider==='desktop')return false;this.pauseRequested=true;this.state.status='paused';this.event('pause','Paused at the next safe action boundary.');return true}
  resume(){if(!this.pauseRequested)return false;this.pauseRequested=false;this.state.status='running';this.resumeWaiter?.();this.resumeWaiter=null;this.event('resume','Resumed mission.');return true}
  async checkpoint(signal){if(signal.aborted)throw Error('Stopped');if(this.pauseRequested)await new Promise(resolve=>{this.resumeWaiter=resolve;signal.addEventListener('abort',resolve,{once:true})});if(signal.aborted)throw Error('Stopped')}
@@ -47,7 +48,22 @@ export class Agent{
   await this.checkpoint(signal);this.state.status='partial';this.state.result='The step budget was reached. Review the observed pages before continuing.';return this.state;
   }catch(e){this.state.status=signal.aborted?'stopped':e instanceof BrowserBlocked?'partial':'error';this.state.result=signal.aborted?'Task stopped.':redact(e.message).text;this.event('warning',this.state.result);return this.state}finally{if(this.state.status==='error'||this.state.status==='stopped')await b.close()}
  }
- async runGeneral(body){if(body.windowControl)return this.runWindowAgent(body);const intent=classifyTask(body.task);if(intent.kind==='lookup')return this.runLookup(intent);if(/^\s*(?:list|show)\s+(?:installed\s+)?apps\s*[.!]?$/i.test(intent.task))return this.runZehen({...body,task:intent.task,listApps:true});if(intent.kind==='chat'&&isActionRequest(intent.task))return this.runZehen({...body,task:intent.task});if(intent.kind==='browser'&&!intent.openOnly&&!intent.url&&/\b(?:open|launch|start)\s+.+\s+(?:and|then)\s+/i.test(intent.task))return this.runZehen({...body,task:intent.task});if(body.provider==='desktop'&&intent.kind!=='browser'&&intent.kind!=='chat')return this.runDesktop({...body,task:intent.task});if(intent.kind==='desktop')return this.runDesktop({...body,task:intent.task});if(intent.kind==='chat')return this.runChat({...body,task:intent.task});return this.run({...body,provider:body.provider==='desktop'?'ollama':body.provider,task:intent.task+(intent.url&&!firstUrl(intent.task)?' '+intent.url:''),openOnly:intent.openOnly||/^(?:open|visit|go to|navigate to)\s+https?:\/\/\S+\s*$/i.test(intent.task)})}
+ async runGeneral(body){const wb=whiteboardIntent(body.task,this.whiteboard?.active===true);if(wb&&!body.windowControl)return this.runWhiteboard(body,wb);if(body.windowControl)return this.runWindowAgent(body);const intent=classifyTask(body.task);if(intent.kind==='lookup')return this.runLookup(intent);if(/^\s*(?:list|show)\s+(?:installed\s+)?apps\s*[.!]?$/i.test(intent.task))return this.runZehen({...body,task:intent.task,listApps:true});if(intent.kind==='chat'&&isActionRequest(intent.task))return this.runZehen({...body,task:intent.task});if(intent.kind==='browser'&&!intent.openOnly&&!intent.url&&/\b(?:open|launch|start)\s+.+\s+(?:and|then)\s+/i.test(intent.task))return this.runZehen({...body,task:intent.task});if(body.provider==='desktop'&&intent.kind!=='browser'&&intent.kind!=='chat')return this.runDesktop({...body,task:intent.task});if(intent.kind==='desktop')return this.runDesktop({...body,task:intent.task});if(intent.kind==='chat')return this.runChat({...body,task:intent.task});return this.run({...body,provider:body.provider==='desktop'?'ollama':body.provider,task:intent.task+(intent.url&&!firstUrl(intent.task)?' '+intent.url:''),openOnly:intent.openOnly||/^(?:open|visit|go to|navigate to)\s+https?:\/\/\S+\s*$/i.test(intent.task)})}
+ async runWhiteboard({task},intent){
+  if(['running','paused','stopping','awaiting_approval'].includes(this.state.status))throw Error('A task is already running.');
+  assertNoSensitive(task);this.pauseRequested=false;this.controller=new AbortController();const signal=this.controller.signal;
+  this.state={status:'running',events:[],result:'',provider:'whiteboard'};const began=Date.now();
+  try{
+   const drawing=intent.subject?drawingFor(intent.subject):null;
+   this.event('start','Opening Leo’s local editable whiteboard directly, no AI planning or internet.');
+   if(!this.whiteboard?.active)this.whiteboard=this.whiteboardFactory(intent.browser);
+   await this.whiteboard.start();await this.checkpoint(signal);
+   this.event('action','Opened local whiteboard in '+intent.browser);
+   let out='Opened Leo Whiteboard in '+intent.browser+'.';
+   if(drawing){this.event('drawing','Drawing '+drawing.name+' using the canvas pointer.');const result=await this.whiteboard.draw(drawing,()=>this.checkpoint(signal));out+=' Drew '+drawing.name+' ('+result.strokes+' verified strokes).';}
+   this.state.status='complete';this.state.result=out+' Finished in '+((Date.now()-began)/1000).toFixed(1)+'s.';this.event('complete',this.state.result);return this.state
+  }catch(e){this.state.status=signal.aborted?'stopped':'error';this.state.result=signal.aborted?'Stopped. You can continue editing the whiteboard.':redact(e.message).text;this.event('warning',this.state.result);return this.state}
+ }
  async runZehen({task,provider='ollama',model='qwen3.5:2b-q4_K_M',browser='chrome',targetWindow='',cloudConsent=false,listApps=false,continueBrowser=false}){
   if(['running','paused','stopping','awaiting_approval'].includes(this.state.status))throw Error('A task is already running.');
   assertNoSensitive(task);if(task.length>2000)throw Error('Task too long.');if(provider==='desktop')provider='ollama';
@@ -66,16 +82,16 @@ export class Agent{
    // Unknown action requests get a constrained plan rather than a conversational refusal.
    if(!plan){this.event('thinking','Planning a supported desktop/browser workflow.');plan=await this.generalPlanner({task,provider,model,signal,cloudConsent})}
    const apps=raw.apps||((await this.zehen({op:'apps'},signal)).apps);
-   plan=validatePlan(plan);if(!plan.actions.length){this.state.result=plan.summary;this.state.status='complete';return this.state}
+   plan=validatePlan(plan);assertPlanCoverage(task,plan);if(!plan.actions.length){this.state.result=plan.summary;this.state.status='complete';return this.state}
    // Validate all app names and other actions before executing the first step.
    const actions=plan.actions.map(step=>{if(step.open_app)return {open_app:appMatch(apps,step.open_app)};return step});
    this.event('plan',actions.map(x=>Object.entries(x).map(([k,v])=>k+': '+v).join('')).join(' → '));
-   for(const step of actions){await this.checkpoint(signal);const [kind,value]=Object.entries(step)[0];let done='';
+   for(let n=0;n<actions.length;n++){const step=actions[n];await this.checkpoint(signal);const [kind,value]=Object.entries(step)[0];let done='';
     if(kind==='open_app'){const r=await this.zehen({op:'open',name:value},signal);done='Opened '+r.opened;lastApp=r.opened;this.lastZehenApp=lastApp;selected='';observation=null;await delay(600)}
     else if(kind==='open_url'){observation=await (await getBrowser()).navigate(publicUrl(value));done='Opened '+observation.title+' — '+observation.url;}
     else if(kind==='search_web'){observation=await (await getBrowser()).search(value);done='Search results: '+observation.url;}
     else if(kind==='open_folder'){done=await desktopCommand({task:'open '+value,signal});lastApp='File Explorer';selected='';observation=null}
-    else if(kind==='wait'){await delay(Number(value)*1000);continue}
+    else if(kind==='wait'){const next=Object.keys(actions[n+1]||{})[0];if(!['open_app','open_url','search_web','open_folder'].includes(next))await delay(Math.min(1500,Number(value)*1000));continue}
     else if(kind==='switch'){const title=uniqueTarget((await desktopCommand({task:'list windows',signal})).split('\n').filter(Boolean),value,x=>x);await this.ui({operation:'focus',window:title},signal);selected=title;observation=null;done='Focused '+title;}
     else if(kind==='scroll'||kind==='zoom'){if(!observation||!b?.page)throw Error('Scroll and zoom require an open public browser page in this task.');if(kind==='scroll'){if(value==='top'||value==='bottom')await b.page.evaluate(v=>window.scrollTo(0,v==='top'?0:document.documentElement.scrollHeight),value);else{const [direction,n]=value.split(' ');await b.page.mouse.wheel(0,(direction==='up'?-1:1)*Number(n||6)*100)}}else await b.page.evaluate(v=>{const old=Number.parseFloat(document.documentElement.style.zoom)||1;document.documentElement.style.zoom=String(Math.max(.5,Math.min(2,old*(v==='in'?1.15:.87))))},value);done=kind+' '+value;observation=await b.observe()}
     else if(kind==='click'&&observation&&b){const link=uniqueTarget(observation.links,value,x=>x.label);observation=await b.follow(link.id);done='Opened '+observation.title+' — '+observation.url}

@@ -7,7 +7,8 @@ import {assertNoSensitive,publicUrl} from './privacy.mjs';
 const exec=promisify(execFile);
 const script=fileURLToPath(new URL('../third_party/ZEHEN/quick.py',import.meta.url));
 export function pythonCommand(){const home=process.env.LOCALAPPDATA||'';const p=process.env.LEO_PYTHON||path.join(home,'Programs','Python','Python314','python.exe');return existsSync(p)?{file:p,args:[]}:{file:'py.exe',args:['-3']}}
-export async function zehenCall(request,signal){if(process.platform!=='win32')throw Error('ZEHEN bridge needs Windows.');const {file,args}=pythonCommand();const {stdout}=await exec(file,[...args,script],{timeout:25000,maxBuffer:250000,windowsHide:true,signal,env:{...process.env,LEO_ZEHEN_REQUEST:JSON.stringify(request),PYTHONDONTWRITEBYTECODE:'1'}});const result=JSON.parse(stdout.trim());if(result.error)throw Error(result.error);return result}
+let inventory=null,inventoryAt=0;let inventoryPromise=null;
+export async function zehenCall(request,signal){if(process.platform!=='win32')throw Error('ZEHEN bridge needs Windows.');const {file,args}=pythonCommand();const {stdout}=await exec(file,[...args,script],{timeout:25000,maxBuffer:250000,windowsHide:true,signal,env:{...process.env,LEO_ZEHEN_REQUEST:JSON.stringify({...request,inventory:Date.now()-inventoryAt<300000?inventory:null}),PYTHONDONTWRITEBYTECODE:'1'}});const result=JSON.parse(stdout.trim());if(result.error)throw Error(result.error);if(Array.isArray(result.inventory)){inventory=result.inventory;inventoryAt=Date.now()}return result}
 export const ZEHEN_ACTIONS=['open_app','open_url','search_web','open_folder','wait','click','type','switch','scroll','zoom'];
 const protectedApp=/terminal|command prompt|powershell|registry|security|task manager|credential|uninstall|installer|setup|disk cleanup|defragment|computer management|local security|component services|event viewer|camera|password|wallet|bank/i;
 const protectedControl=/password|passcode|credential|secret|sign.?in|log.?in|submit|send|publish|post|upload|install|checkout|purchase|payment|delete|erase|discard|remove|reset|allow|accept|security|close|quit|confirm|verify/i;
@@ -16,3 +17,15 @@ export function appMatch(names,query){const normalized=s=>s.toLowerCase().replac
 export function uniqueTarget(rows,query,titleOf=x=>x.name){const q=query.trim().toLowerCase();const exact=rows.filter(x=>titleOf(x).trim().toLowerCase()===q);if(exact.length===1)return exact[0];const hits=rows.filter(x=>titleOf(x).toLowerCase().includes(q));if(hits.length!==1)throw Error('Choose one exact visible target.');return hits[0]}
 export const isActionRequest=t=>/^\s*(?:(?:hey leo|leo|please|can you|could you|would you)[, ]+)*(?:open|launch|start|run|click|tap|select|switch|scroll|zoom|type|write|visit|go to|look up|search|find|show|create|make|draw|read|play|watch|press|close|delete|send|submit|install)\b/i.test(t);
 
+
+export function warmZehen(){if(inventory&&Date.now()-inventoryAt<300000)return Promise.resolve();if(!inventoryPromise)inventoryPromise=zehenCall({op:'apps'}).catch(()=>{}).finally(()=>{inventoryPromise=null});return inventoryPromise}
+export function assertPlanCoverage(task,plan){
+ const text=String(task).trim();const verbs='open|launch|start|visit|search|find|click|tap|select|type|write|draw|scroll|zoom|switch|create|make|read';
+ const follow=[...text.matchAll(new RegExp('(?:\\band(?: then)?\\s+|\\bthen\\s+)(?=('+verbs+')\\b)','gi'))].map(x=>x[1].toLowerCase());
+ const actionable=plan.actions.filter(x=>!('wait' in x));
+ if(follow.length&&actionable.length<follow.length+1)throw Error('The planner omitted part of your multi-step task. No partial plan was executed. Try specifying the missing action.');
+ const wantsDraw=/^(?:please )?draw\b/i.test(text)||follow.includes('draw');if(wantsDraw)throw Error('Use "open whiteboard and draw something" for a drawing. No incomplete plan was executed.');
+ if(follow.includes('type')&&!plan.actions.some(x=>'type' in x))throw Error('The plan omitted the requested typing.');
+ if(follow.includes('click')&&!plan.actions.some(x=>'click' in x))throw Error('The plan omitted the requested click.');
+ if(follow.includes('scroll')&&!plan.actions.some(x=>'scroll' in x))throw Error('The plan omitted the requested scroll.');
+}

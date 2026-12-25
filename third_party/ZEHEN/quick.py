@@ -392,19 +392,19 @@ def main():
     req=json.loads(os.environ.get("LEO_ZEHEN_REQUEST","{}")); op=req.get("op")
     if op not in ("plan","apps","open"):
         raise ValueError("Unknown adapter action")
-    apps=installed_apps()
-    if op=="apps": return {"apps":[a[0] for a in apps]}
+    cached=req.get('inventory'); apps=[tuple(a) for a in cached if isinstance(a,list) and len(a)==2 and all(isinstance(x,str) for x in a)] if isinstance(cached,list) else installed_apps()
+    if op=="apps": return {"apps":[a[0] for a in apps],"inventory":apps}
     if op=="open":
         name=req.get("name",""); matches=[a for a in apps if fold(a[0])==fold(name)]
         if len(matches)!=1: raise ValueError("One exact installed Start menu application is required")
         if re.search(r"(?i)terminal|command prompt|powershell|registry|credential|security|uninstall|task manager|installer|setup",matches[0][0]): raise ValueError("This application is protected")
-        launch(matches[0][1]); return {"opened":matches[0][0]}
+        launch(matches[0][1]); return {"opened":matches[0][0],"inventory":apps}
     task=req.get("task","");
     if not isinstance(task,str) or len(task)>2000: raise ValueError("Invalid task")
     try: result=quick_command(task,apps,guides=[])
     except UnsupportedPlan as e: return {"blocked":str(e)}
-    if result is None: return {"plan":None}
-    return {"plan":{"summary":result[0],"actions":result[1]},"apps":[a[0] for a in apps]}
+    if result is None: return {"plan":None,"apps":[a[0] for a in apps],"inventory":apps}
+    return {"plan":{"summary":result[0],"actions":result[1]},"apps":[a[0] for a in apps],"inventory":apps}
 
 if __name__=="__main__":
     try: print(json.dumps(main(),ensure_ascii=True))

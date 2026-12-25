@@ -64,3 +64,7 @@ Leo uses a reviewed subset of [ZEHEN v0.5.13](https://github.com/priyanshusta/ZE
 The optional offline Moonshine model uses sherpa-onnx 2.0.4 and the official quantized Moonshine v2 English checkpoint from k2-fsa/sherpa-onnx. On this PC the library and checkpoint use ~199 MB together. The installer pins the checkpoint SHA256. No cloud audio transfer and no new language model or GPU required. The microphone is activated only by the Mic button, records eight seconds, and deletes the temporary WAV after decoding. Moonshine supports English; Whisper cloud is optional for multilingual use. Review unfamiliar commands before running.
 
 Examples: open Calculator and then open Paint; search on YouTube for Java arrays; list installed apps; open Notepad and type Hello (confirm the selected editable field). Not all app screens expose usable accessibility controls.
+
+### Fast typed whiteboard workflow
+
+Type `open whiteboard in Chrome and draw something`. Leo opens a real local editable canvas in its own Chrome window and draws a house, tree and sun through Playwright pointer actions. Use `draw a circle`, `draw a flower` or `draw a car` on the open board. Undo, manual drawing and PNG export are available. This is Leo's own local whiteboard, not an integration with an unnamed third-party whiteboard service. The supported drawing subjects are intentionally limited; an unknown drawing reports that limitation instead of claiming success. App discovery is cached briefly in memory and generalized plans are bounded and checked for omitted steps.

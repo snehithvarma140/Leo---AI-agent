@@ -23,9 +23,11 @@ $desktop=[Environment]::GetFolderPath('Desktop')
 $shortcut=Join-Path $desktop 'Leo AI Agent.lnk'
 $ws=New-Object -ComObject WScript.Shell
 $link=$ws.CreateShortcut($shortcut)
-$target=Join-Path $root 'Start-Leo.cmd'
-if((Test-Path -LiteralPath $shortcut) -and $link.TargetPath -and $link.TargetPath -ne $target){throw 'A different shortcut has that name; refusing to overwrite.'}
+$previous=Join-Path $root 'Start-Leo.cmd'
+$target=(Get-Command powershell.exe).Source
+if((Test-Path -LiteralPath $shortcut) -and $link.TargetPath -and $link.TargetPath -ne $previous -and ($link.TargetPath -ne $target -or $link.Arguments -notmatch 'scripts\\launch\.ps1')){throw 'A different shortcut has that name; refusing to overwrite.'}
 $link.TargetPath=$target
+$link.Arguments='-NoProfile -STA -WindowStyle Hidden -Command "& ([scriptblock]::Create([IO.File]::ReadAllText((Join-Path (Get-Location).Path ''scripts\launch.ps1''))))"'
 $link.WorkingDirectory=$root
 $link.Description='Open the Leo AI Agent compact command panel'
 $link.IconLocation=$iconPath+',0'

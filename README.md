@@ -50,3 +50,9 @@ The island uses a monochrome translucent glass-effect gradient, drop-like icon b
 The final island is intentionally fixed-height: no mode dropdown or expanding extra content. Its small mode label and gear open a separate settings/results window. The island itself keeps only command input and microphone/run/pause/stop/close. Approval requests open the separate window so the exact proposed action is visible.
 
 Confident recognized launch/list commands run immediately after a click-to-speak session. Uncertain or free-form dictation stays in the input for review. The separate settings/results window does not expand the island itself.
+
+### Improved task routing and optional cloud speech
+
+The native island defaults to the installed Ollama model when Gemini is not configured. Direct application opens, public site opens and explicit browser searches need no external model key. A standalone Chrome or Edge command opens a normal browser on a public home page; public research uses an isolated browser. Results and errors open separately, so the island stays compact.
+
+Optional voice upgrade: open the gear, choose Whisper cloud, create your own [Groq free-tier key](https://console.groq.com/keys), confirm the free plan and connect it. Consent to sending your eight-second recording, then click Mic, speak, review the transcript and press Enter. Audio is sent only on the intentional mic click and the temporary WAV is deleted locally. The key is kept in process memory; Windows offline speech remains available. Free quotas and cloud data handling are subject to [Groq's terms and limits](https://console.groq.com/docs/rate-limits). No keys or recordings are committed.

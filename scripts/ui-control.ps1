@@ -7,7 +7,8 @@ try{
  if([string]::IsNullOrWhiteSpace($title) -or $title.Length -gt 180 -or $title -match '(?i)password|credential|bank|wallet|payment|security|terminal|powershell|command prompt|registry|task manager|microsoft edge|google chrome|firefox|leo island'){throw 'Choose a specific non-sensitive desktop window. For web tasks use the isolated browser.'}
  $root=[Windows.Automation.AutomationElement]::RootElement
  $matches=@()
- foreach($w in $root.FindAll([Windows.Automation.TreeScope]::Children,[Windows.Automation.Condition]::TrueCondition)){try{if(!$w.Current.IsOffscreen -and $w.Current.Name -eq $title){$matches+=,$w}}catch{}}
+ foreach($proc in @(Get-Process -ErrorAction SilentlyContinue|Where-Object {$_.MainWindowTitle -eq $title -and $_.MainWindowHandle -ne 0})){try{$el=[Windows.Automation.AutomationElement]::FromHandle($proc.MainWindowHandle);if($el -and !$el.Current.IsOffscreen -and $el.Current.Name -eq $title){$matches+=,$el}}catch{}}
+ if($matches.Count -eq 0){foreach($w in $root.FindAll([Windows.Automation.TreeScope]::Children,[Windows.Automation.Condition]::TrueCondition)){try{if(!$w.Current.IsOffscreen -and $w.Current.Name -eq $title){$matches+=,$w}}catch{}}}
  if($matches.Count -ne 1){throw 'Exactly one visible window must match the title. List windows first.'}
  $win=$matches[0];$selectedPid=[int]$win.Current.ProcessId
  if($req.expectedPid -and $req.expectedPid -ne $selectedPid){throw 'The selected process changed. Inspect again.'}

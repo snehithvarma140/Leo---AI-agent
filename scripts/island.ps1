@@ -22,16 +22,17 @@ $xaml=@'
    <Grid x:Name="Bar" Height="35">
     <Grid.ColumnDefinitions><ColumnDefinition Width="31"/><ColumnDefinition Width="84"/><ColumnDefinition Width="*"/><ColumnDefinition Width="35"/><ColumnDefinition Width="35"/><ColumnDefinition Width="35"/><ColumnDefinition Width="35"/><ColumnDefinition Width="30"/><ColumnDefinition Width="24"/></Grid.ColumnDefinitions>
     <Border x:Name="Brand" Width="27" Height="27" Background="#4DFFFFFF" CornerRadius="13" ToolTip="Leo" HorizontalAlignment="Left"><TextBlock Text="L" FontWeight="Bold" FontSize="16" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="White"/></Border>
-    <ComboBox x:Name="Mode" Grid.Column="1" Width="80" Height="30" SelectedIndex="1" VerticalAlignment="Center" ToolTip="Choose mode"><ComboBoxItem Content="Ollama" Tag="ollama"/><ComboBoxItem Content="Gemini" Tag="gemini"/><ComboBoxItem Content="Local" Tag="desktop"/></ComboBox>
+    <TextBlock x:Name="ModeBadge" Grid.Column="1" Text="Gemini" FontSize="11" Foreground="#DADADA" VerticalAlignment="Center" HorizontalAlignment="Center" ToolTip="Current mode; change in Settings"/>
     <TextBox x:Name="Command" Grid.Column="2" Margin="3,1" Height="32" FontSize="13" ToolTip="Type a command and press Enter" AutomationProperties.Name="Command"/>
     <Button x:Name="Mic" Grid.Column="3" Content="&#xE720;" FontFamily="Segoe MDL2 Assets" FontSize="14" ToolTip="Speak a command"/>
     <Button x:Name="Run" Grid.Column="4" Content="&#xE768;" FontFamily="Segoe MDL2 Assets" Background="#65FFFFFF" ToolTip="Run (Enter)"/>
     <Button x:Name="Pause" Grid.Column="5" Content="&#xE769;" FontFamily="Segoe MDL2 Assets" IsEnabled="False" ToolTip="Pause / Resume"/>
     <Button x:Name="Stop" Grid.Column="6" Content="&#xE71A;" FontFamily="Segoe MDL2 Assets" IsEnabled="False" ToolTip="Stop"/>
-    <Button x:Name="Expand" Grid.Column="7" Content="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="12" ToolTip="Show details"/>
+    <Button x:Name="Expand" Grid.Column="7" Content="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="13" ToolTip="Open settings and results"/>
     <Button x:Name="Close" Grid.Column="8" Content="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="12" ToolTip="Close Leo"/>
    </Grid>
    <ScrollViewer x:Name="Details" Visibility="Collapsed" Margin="4,10,4,2" MaxHeight="580" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
+    <TextBlock Text="Leo settings and results" Foreground="White" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8"/><TextBlock Text="Mode" FontSize="11"/><ComboBox x:Name="Mode" Height="30" SelectedIndex="1" Margin="0,2,0,8"><ComboBoxItem Content="Ollama" Tag="ollama"/><ComboBoxItem Content="Gemini" Tag="gemini"/><ComboBoxItem Content="Local" Tag="desktop"/></ComboBox>
     <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock x:Name="Status" FontSize="12" Text="Ready" VerticalAlignment="Center"/><ComboBox x:Name="Browser" Grid.Column="1" Width="105" Height="26" SelectedIndex="0" ToolTip="Browser"><ComboBoxItem Content="Chrome" Tag="chrome"/><ComboBoxItem Content="Edge" Tag="edge"/></ComboBox></Grid>
     <StackPanel x:Name="OllamaSettings" Margin="0,5"><TextBlock Text="Local model" FontSize="11"/><ComboBox x:Name="Models" Height="27" IsEditable="False"/></StackPanel>
     <StackPanel x:Name="GeminiSettings" Visibility="Collapsed" Margin="0,5"><TextBlock Text="Free Gemini API (billing must be disabled)" FontSize="11"/><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><PasswordBox x:Name="ApiKey" Height="29" Margin="0,4,6,4"/><Button x:Name="Connect" Grid.Column="1" Content="Connect"/></Grid><Button x:Name="GetKey" Content="Get free API key" HorizontalAlignment="Left"/><CheckBox x:Name="FreeTier" Content="My API project is free-tier; billing is disabled"/><CheckBox x:Name="Consent" Content="Allow redacted public context to Gemini for this mission"/></StackPanel>
@@ -48,11 +49,13 @@ $xaml=@'
 '@
 $reader=[Xml.XmlNodeReader]::new([xml]$xaml)
 $window=[Windows.Markup.XamlReader]::Load($reader)
-foreach($name in @('Bar','Brand','Mode','Command','Mic','Run','Pause','Stop','Expand','Close','Details','Status','Browser','OllamaSettings','Models','GeminiSettings','ApiKey','Connect','GetKey','FreeTier','Consent','LocalSettings','Folder','WriteApproval','Message','Events','Output','WindowControl','TargetWindow','WindowConsent','ApprovalPanel','ApprovalText','Approve','Deny')){Set-Variable -Scope Script -Name $name -Value $window.FindName($name)}
+foreach($name in @('Bar','Brand','ModeBadge','Mode','Command','Mic','Run','Pause','Stop','Expand','Close','Details','Status','Browser','OllamaSettings','Models','GeminiSettings','ApiKey','Connect','GetKey','FreeTier','Consent','LocalSettings','Folder','WriteApproval','Message','Events','Output','WindowControl','TargetWindow','WindowConsent','ApprovalPanel','ApprovalText','Approve','Deny')){Set-Variable -Scope Script -Name $name -Value $window.FindName($name)}
 $script:window=$window
+$parent=$Details.Parent;[void]$parent.Children.Remove($Details);$Details.Visibility='Visible';$Details.Margin=[Windows.Thickness]::new(16)
+$script:settingsWindow=[Windows.Window]::new();$script:settingsWindow.Title='Leo Settings and Results';$script:settingsWindow.Width=560;$script:settingsWindow.SizeToContent='Height';$script:settingsWindow.Background=[Windows.Media.BrushConverter]::new().ConvertFromString('#191919');$script:settingsWindow.Foreground=[Windows.Media.Brushes]::White;$script:settingsWindow.Resources=$window.Resources;$script:settingsWindow.Content=$Details;$script:settingsWindow.WindowStartupLocation='CenterScreen';$script:settingsWindow.ShowInTaskbar=$true;$script:settingsWindow.Topmost=$false;$script:settingsWindow.Add_Closing({param($sender,$e)if(!$script:closing){$e.Cancel=$true;$script:settingsWindow.Hide();$script:isExpanded=$false}})
 function Get-Mode { [string]$script:Mode.SelectedItem.Tag }
-function Expand-Island($show){$script:isExpanded=[bool]$show;$script:Details.Visibility=if($show){'Visible'}else{'Collapsed'};$script:Expand.Content=if($show){[char]0xE70E}else{[char]0xE70D};if($show -and !$SmokeTest){$fade=[Windows.Media.Animation.DoubleAnimation]::new(0,1,[Windows.Duration]::new([TimeSpan]::FromMilliseconds(160)));$script:Details.BeginAnimation([Windows.UIElement]::OpacityProperty,$fade)}}
-function Set-Message([string]$text){$script:Message.Text=$text;if($text){Expand-Island $true}}
+function Expand-Island($show){$script:isExpanded=[bool]$show;if($show){if(!$script:settingsWindow.IsVisible){$script:settingsWindow.Show()};[void]$script:settingsWindow.Activate()}else{$script:settingsWindow.Hide()}}
+function Set-Message([string]$text){$script:Message.Text=$text;$script:Brand.ToolTip=if($text){$text}else{'Leo'};if($text){$script:ModeBadge.Text='Review'}}
 function Queue-Job([string]$name,[string]$path,$body=$null){
  if($script:jobs.ContainsKey($name)){return}
  if($null -eq $body){$task=$script:client.GetAsync('api/'+$path)}else{$json=ConvertTo-Json -InputObject $body -Depth 6 -Compress;$content=[System.Net.Http.StringContent]::new($json,[Text.Encoding]::UTF8,'application/json');$task=$script:client.PostAsync('api/'+$path,$content)}
@@ -60,6 +63,7 @@ function Queue-Job([string]$name,[string]$path,$body=$null){
 }
 function Set-ModePanels {
  $mode=Get-Mode
+ $script:ModeBadge.Text=[string]$script:Mode.SelectedItem.Content
  $script:OllamaSettings.Visibility=if($mode -eq 'ollama'){'Visible'}else{'Collapsed'}
  $script:GeminiSettings.Visibility=if($mode -eq 'gemini'){'Visible'}else{'Collapsed'}
  $script:LocalSettings.Visibility=if($mode -eq 'desktop'){'Visible'}else{'Collapsed'}
@@ -81,7 +85,7 @@ function Apply-State($s){
  if($s.approval){$script:ApprovalPanel.Visibility='Visible';$script:ApprovalText.Text=('Allow '+$s.approval.action+' on '+$s.approval.name+' in '+$s.approval.title+$(if($s.approval.value){' with text: '+$s.approval.value}));if($script:approvalId -ne $s.approval.id){$script:approvalId=$s.approval.id;Expand-Island $true}}else{$script:ApprovalPanel.Visibility='Collapsed';$script:approvalId=''}
  $eventText=(@($s.events)|ForEach-Object{"$($_.type): $($_.text)"}) -join [Environment]::NewLine
  if($script:Events.Text -ne $eventText){$script:Events.Text=$eventText;$script:Events.ScrollToEnd()}
- if([string]$s.result -ne $script:lastOutput){$script:lastOutput=[string]$s.result;$script:Output.Text=$script:lastOutput;if($script:lastOutput -and $script:showResultOnChange){Expand-Island $true}}
+ if([string]$s.result -ne $script:lastOutput){$script:lastOutput=[string]$s.result;$script:Output.Text=$script:lastOutput;if($script:lastOutput){$script:Brand.ToolTip='Result ready - click the gear to view';$script:ModeBadge.Text=if($script:state -eq 'error'){'Review'}else{[string]$script:Mode.SelectedItem.Content}}}
 }
 function Auto-Desktop {
  if($script:Command.Text -match '^(open|launch|start)\s+(notepad|calculator|file explorer|explorer)\b|^(list|show)\s+(files|folder contents)\b|^find files\b|^read file\b|^create note\b'){$script:Mode.SelectedIndex=2}
@@ -105,7 +109,7 @@ $Stop.Add_Click({Queue-Job 'stop' 'stop' @{}})
 $Expand.Add_Click({Expand-Island (!$script:isExpanded)})
 $GetKey.Add_Click({Start-Process 'https://aistudio.google.com/api-keys'})
 $Connect.Add_Click({if(!$script:FreeTier.IsChecked){Set-Message 'Confirm billing is disabled first.';return};Queue-Job 'configure' 'configure-gemini' @{key=$script:ApiKey.Password;freeTier=$true};$script:ApiKey.Clear()})
-$Close.Add_Click({if($script:state -in @('running','paused','stopping','awaiting_approval') -or $script:listening){Queue-Job 'stop' 'stop' @{};Set-Message 'Stopping. Close again when done.'}else{$script:window.Close()}})
+$Close.Add_Click({if($script:state -in @('running','paused','stopping','awaiting_approval') -or $script:listening){Queue-Job 'stop' 'stop' @{};Set-Message 'Stopping. Close again when done.'}else{$script:closing=$true;$script:settingsWindow.Close();$script:window.Close()}})
 $window.Add_PreviewKeyDown({param($s,$e)if($e.Key -eq 'Escape'){if($script:state -in @('running','paused','stopping','awaiting_approval') -or $script:listening){Queue-Job 'stop' 'stop' @{};$e.Handled=$true}else{Expand-Island $false}}})
 $Brand.Add_MouseLeftButtonDown({try{$script:window.DragMove()}catch{}})
 $script:timer=[Windows.Threading.DispatcherTimer]::new()
@@ -120,7 +124,7 @@ $timer.Add_Tick({
    switch($name){
     'state' {Apply-State $data}
     'models' {$script:Models.Items.Clear();foreach($m in $data.models){[void]$script:Models.Items.Add([string]$m.name)};if($script:Models.Items.Count -eq 0){[void]$script:Models.Items.Add([string]$script:boot.model)};$script:Models.SelectedIndex=0}
-    'listen' {$script:listening=$false;$script:Mic.Content=[char]0xE720;$script:Command.Text=[string]$data.text;Auto-Desktop;[void]$script:Command.Focus();if([double]$data.confidence -lt 0.55){Set-Message ('Low confidence. Review: '+[string]$data.text)}else{$script:Message.Text='Heard your command. Press Enter or Run to execute.'}}
+    'listen' {$script:listening=$false;$script:Mic.Content=[char]0xE720;$script:Command.Text=[string]$data.text;Auto-Desktop;[void]$script:Command.Focus();if([double]$data.confidence -lt 0.50){Set-Message ('Low confidence. Review: '+[string]$data.text)}elseif($data.grammar -eq 'Leo commands' -and $data.text -match '^(open|list)\s'){Run-Command}else{$script:Message.Text='Heard your command. Press Enter or Run to execute.'}}
     'configure' {$script:boot.geminiConfigured=$true;Set-Message 'Gemini key connected in memory.'}
    }
    $response.Dispose()
@@ -131,9 +135,9 @@ $timer.Add_Tick({
 $area=[Windows.SystemParameters]::WorkArea
 $window.Left=$area.Left+($area.Width-$window.Width)/2
 $window.Top=$area.Top+12;$Details.MaxHeight=[Math]::Max(220,[Math]::Min(580,$area.Height-100))
-$window.Add_Closed({$script:timer.Stop();$script:client.Dispose()})
+$window.Add_Closed({$script:closing=$true;try{$script:settingsWindow.Close()}catch{};$script:timer.Stop();$script:client.Dispose()})
 if($boot.geminiConfigured){$Mode.SelectedIndex=1};Set-ModePanels
 Queue-Job 'models' 'models';Queue-Job 'state' 'state'
-if($SmokeTest){$window.Show();$window.UpdateLayout();$collapsed=$window.ActualHeight;Expand-Island $true;$window.UpdateLayout();$expanded=$window.ActualHeight;Write-Output ('Island visible='+$window.IsVisible+'; top='+$window.Top+'; width='+$window.ActualWidth+'; collapsed='+$collapsed+'; expanded='+$expanded);$window.Close();if($expanded -le $collapsed){exit 1};exit 0}
+if($SmokeTest){$window.Show();$window.UpdateLayout();$collapsed=$window.ActualHeight;Expand-Island $true;$script:settingsWindow.UpdateLayout();$window.UpdateLayout();$after=$window.ActualHeight;Write-Output ('Island visible='+$window.IsVisible+'; top='+$window.Top+'; width='+$window.ActualWidth+'; fixedHeight='+$collapsed+'; afterSettingsOpen='+$after+'; separateSettings='+$script:settingsWindow.IsVisible);$script:closing=$true;$script:settingsWindow.Close();$window.Close();if($after -ne $collapsed){exit 1};exit 0}
 $timer.Start()
 [void]$window.ShowDialog()

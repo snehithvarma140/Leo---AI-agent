@@ -18,3 +18,14 @@ export async function decide({provider,model,task,observation,history,signal,sum
  }
  throw Error('Unsupported model provider.');
 }
+
+export async function converse({provider,model,task,signal}){
+ const prompt=redact(task).text;
+ const instruction='You are Leo, a helpful conversational assistant. Answer the user directly. You have no browser or PC observation in this request. Never claim to have taken actions. If it needs a desktop action, say which supported action is needed. Do not invent current information.';
+ if(provider==='ollama'){const d=await request('http://127.0.0.1:11434/api/chat',{model,stream:false,think:false,messages:[{role:'system',content:instruction},{role:'user',content:prompt}],options:{temperature:0.3,num_ctx:2048,num_predict:400}},signal);return String(d.message?.content||'').trim()}
+ if(provider==='gemini'){
+  const key=process.env.GEMINI_API_KEY;if(!key||process.env.GEMINI_FREE_TIER_CONFIRMED!=='yes')throw Error('Connect a free-tier Gemini API key in the dropdown first.');const m=process.env.GEMINI_MODEL||'gemini-4-hydrogen';if(m!=='gemini-4-hydrogen')throw Error('Only the checked free-tier model is enabled.');
+  const d=await request('https://generativelanguage.googleapis.com/v1beta/models/'+m+':generateContent',{systemInstruction:{parts:[{text:instruction}]},contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:{temperature:.3,maxOutputTokens:700}},signal,{'x-goog-api-key':key});return (d.candidates?.[0]?.content?.parts||[]).map(x=>x.text||'').join('').trim()
+ }
+ throw Error('Choose a model first.');
+}

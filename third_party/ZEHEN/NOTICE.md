@@ -1,0 +1,1 @@
+Selected ZEHEN v0.5.13 functions (commit 899b060b698ad9f41f1f075b1bf82a5fb5b2648f), copyright 2026 priyanshusta, AGPL-3.0-only. Source: https://github.com/priyanshusta/ZEHEN. Adapted by Leo to omit unsafe callbacks and run independently. No upstream logo or mascot reused.

@@ -11,6 +11,7 @@ try{
  if($matches.Count -eq 0){foreach($w in $root.FindAll([Windows.Automation.TreeScope]::Children,[Windows.Automation.Condition]::TrueCondition)){try{if(!$w.Current.IsOffscreen -and $w.Current.Name -eq $title){$matches+=,$w}}catch{}}}
  if($matches.Count -ne 1){throw 'Exactly one visible window must match the title. List windows first.'}
  $win=$matches[0];$selectedPid=[int]$win.Current.ProcessId
+ if($req.operation -eq 'focus'){$sh=New-Object -ComObject WScript.Shell;if(!$sh.AppActivate($selectedPid)){throw 'Could not focus selected window.'};@{ok=$true;title=$title;processId=$selectedPid}|ConvertTo-Json -Compress;return}
  if($req.expectedPid -and $req.expectedPid -ne $selectedPid){throw 'The selected process changed. Inspect again.'}
  $nodes=@($win)+@($win.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition))
  $rows=@();$elements=@{}
@@ -59,3 +60,4 @@ try{
  }
  @{ok=$true;title=$title;name=$row.name;action=$req.action}|ConvertTo-Json -Compress
 }catch{@{error=$_.Exception.Message}|ConvertTo-Json -Compress}
+

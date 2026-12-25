@@ -1,0 +1,7 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {validatePlan,appMatch} from '../src/zehen.mjs';
+import {Agent} from '../src/agent.mjs';
+test('ZEHEN validates the whole plan before any local action',()=>{assert.throws(()=>validatePlan({summary:'bad',actions:[{open_app:'Paint'},{powershell:'whoami'}]}),/unsupported action/);assert.throws(()=>validatePlan({summary:'bad',actions:[{click:'Submit payment'}]}));assert.throws(()=>validatePlan({summary:'bad',actions:[{open_url:'http://127.0.0.1/'}]}));assert.equal(appMatch(['Google Chrome','Paint'],'Chrome'),'Google Chrome');assert.throws(()=>appMatch(['Calendar','Calendar'],'Calendar'))});
+test('ZEHEN multi-step mission uses actual bridge calls',async()=>{const calls=[];const a=new Agent({zehen:async req=>{calls.push(req);return req.op==='plan'?{apps:['Calculator','Paint'],plan:{summary:'Open both',actions:[{open_app:'Calculator'},{open_app:'Paint'}]}}:{opened:req.name}}});const r=await a.runZehen({task:'open Calculator and then open Paint'});assert.equal(r.status,'complete');assert.deepEqual(calls.map(c=>c.op),['plan','open','open']);assert.match(r.result,/Opened Paint/)});
+test('unknown intent cannot report success if a later unsafe action is planned',async()=>{let calls=0;const a=new Agent({zehen:async req=>{calls++;return {apps:['Paint'],plan:{summary:'bad',actions:[{open_app:'Paint'},{send:'now'}]}}}});const r=await a.runZehen({task:'open Paint and send'});assert.equal(r.status,'error');assert.equal(calls,1)});

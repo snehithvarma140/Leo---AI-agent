@@ -20,8 +20,10 @@ public static class LeoWave {
  try {
   [LeoWave]::Run('set leomic time format milliseconds')
   [LeoWave]::Run('set leomic format tag pcm channels 1 samplespersec 16000 bitspersample 16 alignment 2 bytespersec 32000')
+  if($env:LEO_VOICE_CAPTURE_TEST -eq '1'){@{ready=$true;recorded=$false}|ConvertTo-Json -Compress;return}
   [LeoWave]::Run('record leomic to 8000 wait')
   [LeoWave]::Run(('save leomic "'+$file+'"'))
  } finally { [LeoWave]::Run('close leomic') }
  @{ok=$true}|ConvertTo-Json -Compress
 } catch { @{error=$_.Exception.Message}|ConvertTo-Json -Compress }
+
